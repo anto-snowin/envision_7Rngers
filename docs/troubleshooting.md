@@ -5,6 +5,72 @@ Ordered roughly by how often they come up.
 
 ---
 
+## The deployed API returns nothing at all, or a 502
+
+Symptom: DNS resolves, TCP connects, TLS completes — and then no HTTP response
+ever arrives, or the edge answers 502. `curl -v` shows `appconnect` succeeding
+and then nothing.
+
+That combination means the platform's edge is healthy but has no origin to
+forward to: no process is listening on the expected port. Work through it in
+this order.
+
+1. **Root directory.** There is no `package.json` at the repository root — the
+   API is in `backend/`. A Render service pointed at the root runs
+   `npm install` where there is nothing to install, never starts a process, and
+   produces exactly this symptom. Set **Root Directory** to `backend`, or create
+   the service from the committed `render.yaml`, which sets `rootDir` for you.
+2. **Missing required environment variables.** In production the app refuses to
+   boot without `MONGODB_URI` and `JWT_SECRET` — `config/env.js` throws on
+   purpose, because a missing signing secret silently falling back to a dev
+   default is far worse than not starting. A crash loop looks identical to
+   "never started" from outside. Check the deploy logs for
+   `Missing required environment variable`.
+3. **Port.** Render injects `PORT`. Do not hard-code it, and do not set it in
+   the dashboard; the app reads `process.env.PORT`.
+4. **Cold start.** On the free plan the first request after an idle period can
+   take 30–60 seconds. That produces a *slow* response, not a missing one, so it
+   does not explain a 502 that persists across several minutes.
+
+Since the startup fix, a running instance that cannot reach its database no
+longer presents this way: it binds its port immediately and `/api/health`
+answers 503 with `{"status":"degraded","database":"…"}`. So:
+
+| What you get | What it means |
+|---|---|
+| No response, or 502 | No process listening — items 1–3 above |
+| 503 `degraded` | The app is running; the **database** is the problem (next section) |
+| 200 `ok` | Healthy |
+
+That distinction is the point of binding the port before connecting: it turns a
+silent hang into a diagnosis.
+
+---
+
+## `/api/health` returns 503 "degraded"
+
+The app is running and cannot reach MongoDB. It will keep retrying with backoff
+indefinitely and recover on its own the moment the database becomes reachable —
+no restart needed — so this is about fixing the database, not the service.
+
+- **An Atlas free-tier cluster pauses itself after 60 days of inactivity.**
+  Resume it from the Atlas dashboard. This is the most common cause by far on a
+  project that was working and then stopped.
+- **Network Access.** Atlas must allow `0.0.0.0/0`; Render does not publish
+  stable egress IPs on its lower plans, so an allow-list of specific addresses
+  will start failing without warning.
+- **Credentials.** URL-encode special characters in the password (`@` → `%40`).
+  An unencoded `@` makes the driver misparse the host.
+- **Database user permissions.** The user needs read/write on the database named
+  in the URI path.
+
+The backend logs the real reason once per attempt:
+`MongoDB connection attempt N failed (…); retrying in Ns`. Read that line rather
+than guessing — it distinguishes an auth failure from a DNS failure from a
+refused connection.
+
+---
+
 ## Nothing loads: every request fails in the browser but `curl` works
 
 **CORS.** `CORS_ORIGINS` on the backend does not include the frontend's origin.

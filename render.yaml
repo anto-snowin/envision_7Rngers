@@ -1,0 +1,68 @@
+# Render Blueprint for the Sentinel API.
+#
+# The repository has no package.json at its root — the API lives in backend/ —
+# so `rootDir` is not optional. A service pointed at the repository root runs
+# `npm install` where there is nothing to install, never starts a process, never
+# binds a port, and Render's edge then answers every request with a 502 or
+# simply holds the connection open with no response at all.
+#
+# Committing this means the service configuration is reviewable and
+# reproducible instead of living only in the dashboard.
+#
+# NOTE: a Blueprint only configures services that Render creates *from* it. An
+# existing service created through the dashboard keeps its own settings and
+# ignores this file, so for that service the same values have to be set by hand
+# under Settings.
+
+services:
+  - type: web
+    name: envision-7rngers
+    runtime: node
+    plan: free
+    region: oregon
+
+    # The API is not at the repository root.
+    rootDir: backend
+
+    buildCommand: npm ci
+    startCommand: npm start
+
+    # Render polls this to decide whether an instance should receive traffic.
+    # It reports database connectivity rather than just process liveness, so an
+    # instance that is up but cannot reach Atlas is correctly kept out of
+    # rotation instead of serving errors.
+    healthCheckPath: /api/health
+
+    autoDeploy: true
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      # Render injects PORT; the app reads it. Do not set it here.
+
+      # Set in the dashboard — it contains credentials and must not be in git.
+      # Atlas Network Access needs 0.0.0.0/0, because Render does not publish
+      # stable egress IPs on the lower plans.
+      - key: MONGODB_URI
+        sync: false
+
+      # Generated once by Render and kept thereafter. Rotating it invalidates
+      # every token, which means every patient must sign in again — and someone
+      # has to physically pick up their phone to do it.
+      - key: JWT_SECRET
+        generateValue: true
+
+      # Exact frontend origins, comma-separated, no trailing slash. Any
+      # https://<name>.vercel.app is additionally allowed in code so branch
+      # previews work without touching this.
+      - key: CORS_ORIGINS
+        sync: false
+
+      # Required: Render terminates TLS at a proxy, so without this the rate
+      # limiter keys on the proxy's address rather than the client's.
+      - key: TRUST_PROXY
+        value: "1"
+
+      - key: LOG_LEVEL
+        value: info

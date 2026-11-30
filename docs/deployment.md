@@ -158,14 +158,27 @@ but at prototype scale the startup cost is negligible.
 
 ## 4. Backend on Render
 
-New → **Web Service** → connect the repo.
+The repository contains a `render.yaml` Blueprint, so the quickest path is
+New → **Blueprint** → select the repo, which applies every setting below
+automatically. Fill in `MONGODB_URI` and `CORS_ORIGINS` when prompted;
+`JWT_SECRET` is generated for you.
+
+A Blueprint only configures services it creates. **An existing service made
+through the dashboard ignores `render.yaml` entirely** and keeps its own
+settings, so for that service set these by hand under Settings:
 
 | Setting | Value |
 |---|---|
 | Root Directory | `backend` |
-| Build Command | `npm install` |
+| Build Command | `npm ci` |
 | Start Command | `npm start` |
 | Health Check Path | `/api/health` |
+
+**Root Directory is the one that silently breaks everything.** There is no
+`package.json` at the repository root, so a service pointed there installs
+nothing, starts nothing, and binds no port — and the edge then answers every
+request with a 502, or holds the connection open and returns nothing at all.
+Both look like a network problem rather than a misconfiguration.
 
 Environment variables:
 
@@ -179,9 +192,32 @@ TRUST_PROXY=1
 
 Leave `PORT` unset — Render injects it and the app reads it.
 
-Note `/api/health` reports database connectivity, not just process liveness, so
-Render will correctly refuse to route traffic to an instance that cannot reach
-Atlas.
+`MONGODB_URI` and `JWT_SECRET` are mandatory in production: the app throws on
+boot without them, because a missing signing secret silently falling back to a
+development default is a worse outcome than refusing to start. The cost is that
+a missing variable presents as a crash loop, which from outside is
+indistinguishable from "never deployed" — so check the deploy log for
+`Missing required environment variable` before looking anywhere else.
+
+### Startup behaviour
+
+The service binds its port *before* connecting to the database, then connects in
+the background and retries with capped backoff indefinitely.
+
+This matters for deployment specifically. Awaiting the database first means a
+slow or unreachable Atlas stops the port ever being bound, Render never sees the
+service come up, and the deploy fails — turning a transient database blip into a
+failed release. Binding first means:
+
+- the instance is immediately reachable;
+- `/api/health` answers 503 `degraded` with the real connection state, so Render
+  keeps it out of rotation and an operator can see why;
+- database-backed routes return a fast 503 instead of hanging;
+- the service recovers on its own when the database comes back, with no restart.
+
+So a 503 from `/api/health` means the app is fine and the database is not, while
+no response at all means no process is listening. The two causes are completely
+different, and this is what separates them.
 
 ### The free-tier spin-down problem
 
