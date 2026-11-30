@@ -116,3 +116,10 @@ temp/
 *.tmp
 *.bak
 *.orig
+
+# Added by the Vercel CLI.
+.vercel
+.env*
+# Re-assert the exception: the last matching pattern wins, so the bare
+# `.env*` above would otherwise re-ignore the committed example files.
+!.env.example

@@ -39,6 +39,9 @@ export default function CaretakerRegisterPage() {
       } else {
         setError('Could not create the account. Please try again.');
       }
+    } finally {
+      // Always, so a failed or slow backend can never leave the button stuck
+      // mid-submit with no way back except reloading the page.
       setIsPending(false);
     }
   }

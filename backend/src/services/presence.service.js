@@ -10,6 +10,7 @@
  * no matter how many patients exist.
  */
 const { Patient } = require('../models');
+const { isDatabaseReady } = require('../config/db');
 const { ALERT_TYPES, SOCKET_EVENTS } = require('../utils/constants');
 const alertService = require('./alert.service');
 const emitter = require('../sockets/emitter');
@@ -25,6 +26,19 @@ let sweepTimer = null;
  * @returns {Promise<number>} how many patients went offline
  */
 async function sweepOfflinePatients() {
+  /**
+   * Skip while the database is unreachable.
+   *
+   * The sweep runs every minute, so without this a database outage produces a
+   * failed query and an error line every minute — noise that buries whatever
+   * is actually wrong. Nothing is lost by skipping: the next run re-reads the
+   * same timestamps and reaches the same conclusion.
+   */
+  if (!isDatabaseReady()) {
+    logger.debug('Presence sweep skipped: database not ready');
+    return 0;
+  }
+
   const cutoff = new Date(Date.now() - env.OFFLINE_THRESHOLD_MS);
 
   const stale = await Patient.find({

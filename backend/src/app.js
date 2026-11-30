@@ -13,6 +13,7 @@ const morgan = require('morgan');
 const apiRoutes = require('./routes');
 const { notFoundHandler, errorHandler } = require('./middleware/error.middleware');
 const { apiLimiter } = require('./middleware/rateLimit.middleware');
+const { requestTimeout } = require('./middleware/timeout.middleware');
 const env = require('./config/env');
 const logger = require('./utils/logger');
 
@@ -105,7 +106,15 @@ app.get('/', (_req, res) =>
   })
 );
 
-app.use('/api', apiLimiter, apiRoutes);
+/**
+ * Order matters here.
+ *
+ * `requestTimeout` goes first so its deadline covers everything after it,
+ * including the rate limiter and the route handlers. The database guard lives
+ * inside the router rather than here, so `/api/health` — whose job is to report
+ * that the database is down — is still reachable when it is.
+ */
+app.use('/api', requestTimeout(), apiLimiter, apiRoutes);
 
 // ---------------------------------------------------------------------- errors
 

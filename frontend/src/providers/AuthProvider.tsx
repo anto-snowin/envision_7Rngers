@@ -109,18 +109,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(
     async (options?: { redirectTo?: string }) => {
       const role = session?.role;
+
+      /**
+       * The local sign-out happens whatever the server says.
+       *
+       * An expired token makes the request fail with 401 and an unreachable
+       * server fails it outright — in both cases the user asked to sign out, so
+       * leaving them signed in would be the wrong answer. The server-side
+       * session is revoked on a successful call and otherwise expires on its
+       * own via the TTL index.
+       */
       try {
         await auth.logout();
       } catch (error) {
-        // An expired token makes logout fail with 401, which is harmless: the
-        // session is gone either way, so clear locally and move on.
-        if (!(error instanceof ApiError)) throw error;
+        if (error instanceof ApiError) {
+          // Expected: expired token, or no connection.
+        } else {
+          // Anything else is a bug worth seeing, but must not block signing out.
+          console.error('Unexpected error during logout', error);
+        }
+      } finally {
+        writeToken(null);
+        setSession(null);
+        router.replace(
+          options?.redirectTo ?? (role === 'patient' ? '/patient/login' : '/caretaker/login')
+        );
       }
-      writeToken(null);
-      setSession(null);
-      router.replace(
-        options?.redirectTo ?? (role === 'patient' ? '/patient/login' : '/caretaker/login')
-      );
     },
     [router, session?.role]
   );

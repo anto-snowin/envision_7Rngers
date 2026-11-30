@@ -46,6 +46,9 @@ export default function PatientLoginPage() {
           ? caught.message
           : 'Could not sign in. Please check your connection.'
       );
+    } finally {
+      // Always. A patient left looking at a dead spinner has no way to work out
+      // that they should try again, and no tracking is running meanwhile.
       setIsPending(false);
     }
   }

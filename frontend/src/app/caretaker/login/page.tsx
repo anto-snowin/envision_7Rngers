@@ -47,6 +47,17 @@ export default function CaretakerLoginPage() {
       } else {
         setError('Could not sign in. Please try again.');
       }
+    } finally {
+      /**
+       * Always, not just on failure.
+       *
+       * Resetting only in `catch` assumes the success path navigates away and
+       * unmounts this form. It usually does — but if the navigation is delayed,
+       * or something throws between the token being stored and the redirect,
+       * the button stays disabled with a spinner and the only way out is a
+       * manual reload. Clearing it unconditionally costs nothing: a React 18+
+       * state update on an unmounted component is a no-op, not a warning.
+       */
       setIsPending(false);
     }
   }

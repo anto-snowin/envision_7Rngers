@@ -111,6 +111,9 @@ export default function PatientDashboardPage() {
       await logout();
     } catch {
       toast.error('Could not sign out', 'Please check your connection and try again.');
+    } finally {
+      // Always, so a failed sign-out leaves a button they can press again
+      // rather than a disabled one.
       setIsSigningOut(false);
     }
   }

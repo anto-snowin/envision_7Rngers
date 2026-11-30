@@ -40,6 +40,31 @@ const env = {
     isProduction ? undefined : 'mongodb://127.0.0.1:27017/dementia-care'
   ),
 
+  /**
+   * Database connection behaviour.
+   *
+   * The timeouts are short on purpose. The service binds its port before the
+   * database is reachable and rejects database-backed requests with a 503 while
+   * it is down, so the useful failure mode is "fail fast and say so" rather
+   * than "wait and hope" — a caretaker staring at a spinner learns nothing.
+   */
+  DB_SERVER_SELECTION_TIMEOUT_MS: Number(process.env.DB_SERVER_SELECTION_TIMEOUT_MS || 8000),
+  DB_SOCKET_TIMEOUT_MS: Number(process.env.DB_SOCKET_TIMEOUT_MS || 20000),
+  DB_BUFFER_TIMEOUT_MS: Number(process.env.DB_BUFFER_TIMEOUT_MS || 5000),
+  DB_MAX_POOL_SIZE: Number(process.env.DB_MAX_POOL_SIZE || 10),
+  DB_RETRY_BASE_DELAY_MS: Number(process.env.DB_RETRY_BASE_DELAY_MS || 1000),
+  DB_RETRY_MAX_DELAY_MS: Number(process.env.DB_RETRY_MAX_DELAY_MS || 30000),
+
+  /**
+   * Build indexes on connect.
+   *
+   * On by default, including in production, because the partial unique indexes
+   * on `patients.email` / `patients.phone` are required for correctness — a
+   * second patient with no email cannot be created without them. Turn this off
+   * only if you run `syncIndexes()` as an explicit release step.
+   */
+  DB_AUTO_INDEX: process.env.DB_AUTO_INDEX !== 'false',
+
   // JWT signing material. A weak dev default is tolerated outside production.
   JWT_SECRET: required('JWT_SECRET', isProduction ? undefined : 'dev-only-insecure-jwt-secret'),
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
@@ -82,6 +107,16 @@ const env = {
   RATE_LIMIT_MAX: Number(process.env.RATE_LIMIT_MAX || 2000),
 
   AUTH_RATE_LIMIT_MAX: Number(process.env.AUTH_RATE_LIMIT_MAX || 20),
+
+  /**
+   * Per-request deadline.
+   *
+   * A request that has not produced a response by now gets a 503, so no caller
+   * can be left waiting indefinitely on a handler that is stuck behind a slow
+   * dependency. Registration is the slowest legitimate endpoint (a bcrypt hash
+   * at 12 rounds plus two round trips) and still finishes well inside a second.
+   */
+  REQUEST_TIMEOUT_MS: Number(process.env.REQUEST_TIMEOUT_MS || 20000),
 
   TRUST_PROXY: process.env.TRUST_PROXY || (isProduction ? '1' : 'loopback'),
 };

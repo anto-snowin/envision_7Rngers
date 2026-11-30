@@ -77,6 +77,18 @@ export function readRole(): string | null {
  */
 export type Query = Record<string, unknown>;
 
+/**
+ * How long a request may take before it is abandoned.
+ *
+ * `fetch` has no timeout of its own: a request to a host that accepts the
+ * connection and then never answers stays pending indefinitely. On a form that
+ * means the spinner never stops, which is indistinguishable from the app being
+ * broken. 20 seconds is comfortably above the slowest legitimate request
+ * (registration, which hashes a password) while still being inside the time a
+ * person will wait before deciding something is wrong.
+ */
+export const DEFAULT_TIMEOUT_MS = 20_000;
+
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -86,6 +98,46 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Fire-and-forget: used by the unload path, which cannot await. */
   keepalive?: boolean;
+  /** Override the deadline; 0 disables it. */
+  timeoutMs?: number;
+}
+
+/**
+ * Combine a caller's abort signal with a timeout.
+ *
+ * Written by hand rather than with `AbortSignal.any`, which is too new for the
+ * phones this app is aimed at — an older iPhone would throw on the helper
+ * itself and break every request.
+ *
+ * The returned `timedOut` flag is what lets the caller tell a deadline from a
+ * deliberate cancellation: both arrive as an `AbortError`, but one is an error
+ * worth showing and the other must stay silent.
+ */
+function withTimeout(signal: AbortSignal | undefined, timeoutMs: number) {
+  const controller = new AbortController();
+  const state = { timedOut: false };
+
+  const abortFromCaller = () => controller.abort(signal?.reason);
+
+  if (signal) {
+    if (signal.aborted) abortFromCaller();
+    else signal.addEventListener('abort', abortFromCaller, { once: true });
+  }
+
+  const timer =
+    timeoutMs > 0
+      ? setTimeout(() => {
+          state.timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+  const cleanup = () => {
+    if (timer) clearTimeout(timer);
+    signal?.removeEventListener('abort', abortFromCaller);
+  };
+
+  return { signal: controller.signal, state, cleanup };
 }
 
 function buildUrl(path: string, query?: Query) {
@@ -129,7 +181,15 @@ export async function request<T>(
   path: string,
   options: RequestOptions = {}
 ): Promise<{ data: T; meta?: PaginatedMeta; message?: string }> {
-  const { method = 'GET', body, query, anonymous, signal, keepalive } = options;
+  const {
+    method = 'GET',
+    body,
+    query,
+    anonymous,
+    signal,
+    keepalive,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+  } = options;
 
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -139,42 +199,66 @@ export async function request<T>(
     if (token) headers.Authorization = `Bearer ${token}`;
   }
 
-  let response: Response;
+  const deadline = withTimeout(signal, timeoutMs);
+
   try {
-    response = await fetch(buildUrl(path, query), {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
-      keepalive,
-      cache: 'no-store',
-    });
-  } catch (error) {
-    if ((error as Error)?.name === 'AbortError') throw error;
-    // Distinguish "server unreachable" from "server said no" — the offline
-    // queue on the patient device branches on exactly this.
-    throw new ApiError('Cannot reach the server. Check your connection.', 0);
-  }
+    let response: Response;
+    let text: string;
 
-  const text = await response.text();
-  let payload: unknown = null;
-  if (text) {
     try {
-      payload = JSON.parse(text);
-    } catch {
-      payload = null;
+      response = await fetch(buildUrl(path, query), {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: deadline.signal,
+        keepalive,
+        cache: 'no-store',
+      });
+
+      // Reading the body is inside the deadline too: a server can send headers
+      // promptly and then stall the stream, which hangs just as effectively.
+      text = await response.text();
+    } catch (error) {
+      if ((error as Error)?.name === 'AbortError') {
+        /**
+         * A deadline is a transport failure and is reported as one — status 0,
+         * so the patient device's offline queue treats it the same as an
+         * unreachable server and buffers the fix. Re-throwing the raw
+         * AbortError would instead be taken for a deliberate cancellation and
+         * the fix would be dropped.
+         */
+        if (deadline.state.timedOut) {
+          throw new ApiError('The server took too long to respond. Please try again.', 0);
+        }
+        throw error;
+      }
+
+      // Distinguish "server unreachable" from "server said no" — the offline
+      // queue on the patient device branches on exactly this.
+      throw new ApiError('Cannot reach the server. Check your connection.', 0);
     }
-  }
 
-  if (!response.ok) {
-    const body = payload as ErrorBody | null;
-    const message =
-      body?.error?.message || body?.message || `Request failed (${response.status})`;
-    throw new ApiError(message, response.status, extractFields(payload));
-  }
+    let payload: unknown = null;
+    if (text) {
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        payload = null;
+      }
+    }
 
-  const envelope = (payload || {}) as ApiEnvelope<T>;
-  return { data: envelope.data, meta: envelope.meta, message: envelope.message };
+    if (!response.ok) {
+      const errorBody = payload as ErrorBody | null;
+      const message =
+        errorBody?.error?.message || errorBody?.message || `Request failed (${response.status})`;
+      throw new ApiError(message, response.status, extractFields(payload));
+    }
+
+    const envelope = (payload || {}) as ApiEnvelope<T>;
+    return { data: envelope.data, meta: envelope.meta, message: envelope.message };
+  } finally {
+    deadline.cleanup();
+  }
 }
 
 /** Convenience wrapper for the common "I only want the data" case. */

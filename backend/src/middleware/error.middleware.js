@@ -61,7 +61,18 @@ function errorHandler(err, req, res, _next) {
   const apiError = err instanceof ApiError ? err : normaliseKnownErrors(err);
 
   if (apiError) {
-    if (apiError.statusCode >= 500) logger.error(apiError.message, err.stack);
+    /**
+     * A 503 is an expected answer while a dependency is unavailable, not a
+     * defect, and it is raised once per request. Logging it at error level with
+     * a stack trace would bury the one line that actually explains the outage —
+     * the connection failure logged by the retry loop — under a wall of
+     * identical traces. Genuine 5xx bugs still get the full treatment.
+     */
+    if (apiError.statusCode === 503) {
+      logger.warn(`503 ${req.method} ${req.originalUrl}: ${apiError.message}`);
+    } else if (apiError.statusCode >= 500) {
+      logger.error(apiError.message, err.stack);
+    }
     const body = {
       success: false,
       error: {

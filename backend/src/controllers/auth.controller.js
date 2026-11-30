@@ -33,13 +33,41 @@ const registerCaretaker = asyncHandler(async (req, res) => {
   const existing = await Caretaker.findOne({ email }).select('_id').lean();
   if (existing) throw ApiError.conflict('An account with this email already exists');
 
-  const caretaker = await Caretaker.create({ name, email, password, phone: phone || '' });
+  let caretaker;
+  try {
+    caretaker = await Caretaker.create({ name, email, password, phone: phone || '' });
+  } catch (err) {
+    /**
+     * Two registrations for the same address can both pass the check above and
+     * race to the insert. The unique index is what actually decides it, so the
+     * loser is translated into the same 409 the pre-check would have given —
+     * otherwise one caller gets a raw duplicate-key 500 for doing nothing wrong.
+     */
+    if (err.code === 11000) {
+      throw ApiError.conflict('An account with this email already exists');
+    }
+    throw err;
+  }
 
-  const session = await sessionService.openAuthSession({
-    role: ROLES.CARETAKER,
-    caretakerId: caretaker._id,
-    req,
-  });
+  /**
+   * The account exists from here on, so a later failure must not be reported as
+   * if registration failed — the caller would retry and hit a 409 on an account
+   * that is theirs. Fall back to telling them to sign in.
+   */
+  let session;
+  try {
+    session = await sessionService.openAuthSession({
+      role: ROLES.CARETAKER,
+      caretakerId: caretaker._id,
+      req,
+    });
+  } catch (err) {
+    logger.error(`Session creation failed after registering ${caretaker.email}: ${err.message}`);
+    throw new ApiError(
+      500,
+      'Your account was created but signing you in failed. Please sign in with your new password.'
+    );
+  }
 
   const token = signToken(
     { id: caretaker._id, role: ROLES.CARETAKER, email: caretaker.email },
