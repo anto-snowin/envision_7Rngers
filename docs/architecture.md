@@ -1,6 +1,6 @@
 # Architecture
 
-How Sentinel is put together, and why. Read this before changing anything in
+How Caretrack is put together, and why. Read this before changing anything in
 `backend/src/services` or the tracking loop — most of the non-obvious decisions
 live there and each one is there for a reason.
 

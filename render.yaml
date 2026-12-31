@@ -1,4 +1,4 @@
-# Render Blueprint for the Sentinel API.
+# Render Blueprint for the Caretrack API.
 #
 # The repository has no package.json at its root — the API lives in backend/ —
 # so `rootDir` is not optional. A service pointed at the repository root runs

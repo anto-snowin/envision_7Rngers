@@ -89,7 +89,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               <RadarIcon className="h-4.5 w-4.5" />
             </span>
             <span className="hidden font-display text-base font-extrabold tracking-tight text-ink-100 sm:block">
-              Sentinel
+              Caretrack
             </span>
           </Link>
 

@@ -99,7 +99,7 @@ app.get('/', (_req, res) =>
   res.json({
     success: true,
     data: {
-      name: 'Sentinel — Dementia Care GPS Monitoring API',
+      name: 'Caretrack — Dementia Care GPS Monitoring API',
       version: '2.0.0',
       documentation: '/api/health for status; see docs/api.md for endpoints',
     },

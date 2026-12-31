@@ -1,4 +1,4 @@
-# Sentinel
+# Caretrack
 
 **Real-time GPS tracking and intelligent geofencing for dementia care.**
 

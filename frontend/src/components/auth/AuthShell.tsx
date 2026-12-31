@@ -36,7 +36,7 @@ export function AuthShell({
             <RadarIcon className="h-5 w-5" />
           </span>
           <span className="font-display text-lg font-extrabold tracking-tight text-ink-100">
-            Sentinel
+            Caretrack
           </span>
         </Link>
 

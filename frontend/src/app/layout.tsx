@@ -25,12 +25,12 @@ const mono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: 'Sentinel — Dementia Care GPS Monitoring',
-    template: '%s · Sentinel',
+    default: 'Caretrack — Dementia Care GPS Monitoring',
+    template: '%s · Caretrack',
   },
   description:
     'Real-time GPS tracking and intelligent geofencing for dementia care. The patient phone reports location; the caretaker dashboard watches safe zones and danger zones live.',
-  applicationName: 'Sentinel',
+  applicationName: 'Caretrack',
   robots: { index: false, follow: false },
 };
 

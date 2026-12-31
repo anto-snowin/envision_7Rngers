@@ -44,7 +44,7 @@ export default function LandingPage() {
               <RadarIcon className="h-5 w-5" />
             </span>
             <span className="font-display text-lg font-extrabold tracking-tight text-ink-100">
-              Sentinel
+              Caretrack
             </span>
           </div>
 
@@ -124,7 +124,7 @@ export default function LandingPage() {
         </section>
 
         <footer className="hairline mt-24 pt-8 text-xs text-ink-500">
-          Sentinel is a prototype built for a dementia-care monitoring project. It is not a medical
+          Caretrack is a prototype built for a dementia-care monitoring project. It is not a medical
           device and must not be relied on as the only means of keeping someone safe.
         </footer>
       </div>
