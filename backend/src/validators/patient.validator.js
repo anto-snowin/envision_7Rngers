@@ -49,6 +49,18 @@ const resetPasswordSchema = z.object({
   password: password.optional(),
 });
 
+/**
+ * POST /api/patients/:id/sos
+ *
+ * The caretaker raises this from the dashboard, which is not where the patient
+ * is, so there is no position to accept — the alert uses the patient's last
+ * known position. The optional note is what the caretaker knows that the
+ * system does not.
+ */
+const raiseSosSchema = z.object({
+  note: z.string().trim().max(200).optional(),
+});
+
 const listPatientsSchema = z.object({
   search: z.string().trim().max(120).optional(),
 });
@@ -57,5 +69,6 @@ module.exports = {
   createPatientSchema,
   updatePatientSchema,
   resetPasswordSchema,
+  raiseSosSchema,
   listPatientsSchema,
 };

@@ -6,7 +6,7 @@
  * the engine raised it.
  */
 const { Alert } = require('../models');
-const { ALERT_SEVERITY, ALERT_TITLES, ALERT_TYPES, SEVERITY, SOCKET_EVENTS } =
+const { ALERT_SEVERITY, ALERT_TITLES, ALERT_TYPES, ROLES, SEVERITY, SOCKET_EVENTS } =
   require('../utils/constants');
 const env = require('../config/env');
 const logger = require('../utils/logger');
@@ -105,6 +105,74 @@ async function createAlert({
   return payload;
 }
 
+/**
+ * Raise an SOS for a patient.
+ *
+ * Both SOS paths come through here — the patient pressing the button on their
+ * own phone, and the caretaker raising one for them from the dashboard — so the
+ * alert looks the same either way and the dashboard needs no second code path
+ * to render it. Only the wording and `metadata.raisedBy` differ.
+ *
+ * Deliberately tolerant about position: an SOS must go through even with no GPS
+ * fix at all, so a missing fix falls back to the patient's last known position
+ * rather than refusing. A caretaker who knows "SOS raised, last seen at the
+ * park ten minutes ago" is far better off than one who gets nothing because the
+ * fix failed. A caretaker-raised SOS never carries a fix of its own, because
+ * the dashboard is not where the patient is.
+ *
+ * @param {object} input
+ * @param {object} input.patient the patient document
+ * @param {'patient'|'caretaker'} [input.raisedBy] who pressed it
+ * @param {object} [input.location] { latitude, longitude, accuracy } from the device
+ * @param {string} [input.note] caretaker's reason, shown with the alert
+ * @returns {Promise<object>} the serialised alert
+ */
+async function raiseSos({ patient, raisedBy = ROLES.PATIENT, location = null, note = '' }) {
+  const live = patient.liveStatus || {};
+
+  const hasFix =
+    Number.isFinite(location?.latitude) && Number.isFinite(location?.longitude);
+
+  const position = hasFix
+    ? {
+        latitude: location.latitude,
+        longitude: location.longitude,
+        accuracy: location.accuracy ?? null,
+      }
+    : {
+        latitude: live.latitude ?? null,
+        longitude: live.longitude ?? null,
+        accuracy: live.accuracy ?? null,
+      };
+
+  const byCaretaker = raisedBy === ROLES.CARETAKER;
+
+  const who = byCaretaker
+    ? `An SOS was raised for ${patient.name} by their caretaker.`
+    : `${patient.name} pressed the SOS button.`;
+
+  const where = hasFix
+    ? ''
+    : ' No current GPS fix — showing their last known position.';
+
+  const why = note ? ` Reason: ${note}` : '';
+
+  return createAlert({
+    patient,
+    type: ALERT_TYPES.SOS,
+    message: `${who}${where}${why}`,
+    location: position,
+    metadata: {
+      raisedBy,
+      hasLiveFix: hasFix,
+      lastSeenAt: live.lastSeenAt ?? null,
+      ...(note ? { note } : {}),
+    },
+    // SOS is never suppressed: pressed twice means seen twice.
+    bypassCooldown: true,
+  });
+}
+
 /** Mark one alert read. Scoped to the caretaker who owns it. */
 async function markRead(alertId, caretakerId) {
   const alert = await Alert.findOneAndUpdate(
@@ -151,4 +219,4 @@ async function resolveAlert(alertId, caretakerId, resolutionNote = '') {
   return alert;
 }
 
-module.exports = { createAlert, isInCooldown, markRead, markAllRead, resolveAlert };
+module.exports = { createAlert, raiseSos, isInCooldown, markRead, markAllRead, resolveAlert };

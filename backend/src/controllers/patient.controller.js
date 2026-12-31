@@ -9,8 +9,9 @@
 const { Patient, Location, Alert, SafeZone, DangerZone, TrackingSession } = require('../models');
 const { zoneToPublic } = require('../models/zoneSchema');
 const { generateTempPassword } = require('../utils/tokens');
-const { SOCKET_EVENTS } = require('../utils/constants');
+const { ROLES, SOCKET_EVENTS } = require('../utils/constants');
 const sessionService = require('../services/session.service');
+const alertService = require('../services/alert.service');
 const emitter = require('../sockets/emitter');
 const asyncHandler = require('../utils/asyncHandler');
 const { ok, created } = require('../utils/response');
@@ -184,6 +185,36 @@ const getPatientZones = asyncHandler(async (req, res) => {
   });
 });
 
+/**
+ * POST /api/patients/:id/sos
+ *
+ * Lets the caretaker raise an SOS for a patient themselves.
+ *
+ * The patient's button assumes the patient can press it. Dementia is exactly
+ * the condition where that assumption fails: the phone may be in a pocket, the
+ * screen locked, or the patient unable to act. A caretaker who has just had a
+ * worrying phone call, or who can see on the map that something is wrong, needs
+ * the same critical, timestamped, positioned record on the alert timeline —
+ * which is what an SOS is.
+ *
+ * It goes through `requirePatientOwnership`, so a caretaker can only raise one
+ * for their own patients, and `metadata.raisedBy` records that it was not the
+ * patient, so the two are never confused afterwards.
+ */
+const raisePatientSos = asyncHandler(async (req, res) => {
+  const alert = await alertService.raiseSos({
+    patient: req.targetPatient,
+    raisedBy: ROLES.CARETAKER,
+    note: req.body?.note || '',
+  });
+
+  logger.info(
+    `Caretaker ${req.caretaker._id} raised an SOS for patient ${req.targetPatient._id}`
+  );
+
+  return ok(res, alert);
+});
+
 /** GET /api/patients/:id/sessions — tracking runs, newest first. */
 const getPatientSessions = asyncHandler(async (req, res) => {
   const sessions = await TrackingSession.find({ patient: req.targetPatient._id })
@@ -204,5 +235,6 @@ module.exports = {
   deletePatient,
   resetPatientPassword,
   getPatientZones,
+  raisePatientSos,
   getPatientSessions,
 };

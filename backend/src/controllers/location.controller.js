@@ -7,7 +7,8 @@
  * through `requirePatientOwnership`.
  */
 const { Location, Alert } = require('../models');
-const { ALERT_TYPES, DEVICE_REPORTABLE_ALERTS, SOCKET_EVENTS } = require('../utils/constants');
+const { ALERT_TYPES, DEVICE_REPORTABLE_ALERTS, ROLES, SOCKET_EVENTS } =
+  require('../utils/constants');
 const { pathDistance } = require('../utils/geo');
 const locationService = require('../services/location.service');
 const alertService = require('../services/alert.service');
@@ -84,37 +85,17 @@ const ping = asyncHandler(async (req, res) => {
 /**
  * POST /api/location/sos
  *
- * Deliberately tolerant: an SOS must go through even with no GPS fix at all, so
- * the handler falls back to the last known position rather than refusing. A
- * caretaker who knows "SOS pressed, last seen at the park ten minutes ago" is
- * far better off than one who gets nothing because the fix failed.
+ * The patient's own button. The alert itself is built by
+ * `alertService.raiseSos`, which the caretaker-raised SOS shares, so both look
+ * identical to the dashboard.
  */
 const raiseSos = asyncHandler(async (req, res) => {
   const { latitude, longitude, accuracy } = req.body;
 
-  const live = req.patient.liveStatus || {};
-  const hasFix = Number.isFinite(latitude) && Number.isFinite(longitude);
-
-  const location = hasFix
-    ? { latitude, longitude, accuracy: accuracy ?? null }
-    : {
-        latitude: live.latitude ?? null,
-        longitude: live.longitude ?? null,
-        accuracy: live.accuracy ?? null,
-      };
-
-  const alert = await alertService.createAlert({
+  const alert = await alertService.raiseSos({
     patient: req.patient,
-    type: ALERT_TYPES.SOS,
-    message: hasFix
-      ? `${req.patient.name} pressed the SOS button.`
-      : `${req.patient.name} pressed the SOS button. No current GPS fix — showing their last known position.`,
-    location,
-    metadata: {
-      hasLiveFix: hasFix,
-      lastSeenAt: live.lastSeenAt ?? null,
-    },
-    bypassCooldown: true,
+    raisedBy: ROLES.PATIENT,
+    location: { latitude, longitude, accuracy },
   });
 
   return ok(res, alert);

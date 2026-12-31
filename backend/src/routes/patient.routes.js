@@ -39,6 +39,17 @@ router.get(
   controller.getPatientZones
 );
 
+/**
+ * The caretaker-raised SOS. Ownership is checked, so this can only ever raise
+ * an alert for one of the signed-in caretaker's own patients.
+ */
+router.post(
+  '/:id/sos',
+  validate({ params: idParam, body: schemas.raiseSosSchema }),
+  requirePatientOwnership,
+  controller.raisePatientSos
+);
+
 router.get(
   '/:id/sessions',
   validate({ params: idParam }),
