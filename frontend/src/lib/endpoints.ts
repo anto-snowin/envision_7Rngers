@@ -100,6 +100,15 @@ export const patients = {
   resetPassword: (id: string, password?: string) =>
     put<Patient>(`/patients/${id}/password`, password ? { password } : {}),
 
+  /**
+   * Raise an SOS for a patient from the caretaker's side.
+   *
+   * Takes no coordinates: the dashboard is not where the patient is, so the
+   * server attaches their last known position instead.
+   */
+  raiseSos: (id: string, note?: string) =>
+    post<Alert | null>(`/patients/${id}/sos`, note ? { note } : {}),
+
   zones: (id: string) => get<{ safe: Zone[]; danger: Zone[] }>(`/patients/${id}/zones`),
   sessions: (id: string) => get<TrackingSession[]>(`/patients/${id}/sessions`),
 };

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { PresenceDot } from '@/components/caretaker/PresenceDot';
+import { RaiseSosButton } from '@/components/caretaker/RaiseSosButton';
 import Button, { IconButton } from '@/components/ui/Button';
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/ui/Feedback';
 import { Field, FormError, Select, TextArea } from '@/components/ui/Field';
@@ -236,6 +237,7 @@ export default function PatientsPage() {
                     Select
                   </Button>
                 )}
+                <RaiseSosButton patientId={patient.id} patientName={patient.name} />
                 <Button variant="ghost" size="sm" onClick={() => void handleResetPassword(patient)}>
                   Reset login
                 </Button>

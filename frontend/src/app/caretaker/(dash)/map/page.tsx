@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PresenceDot } from '@/components/caretaker/PresenceDot';
+import { RaiseSosButton } from '@/components/caretaker/RaiseSosButton';
 import { LiveMap } from '@/components/map/LiveMap';
 import { ButtonLink } from '@/components/ui/Button';
 import { EmptyState, ErrorState, PanelLoading } from '@/components/ui/Feedback';
@@ -159,6 +160,9 @@ export default function LiveMapPage() {
           ) : (
             <span className="badge badge-mute">No position yet</span>
           )}
+          {selectedId ? (
+            <RaiseSosButton patientId={selectedId} patientName={selected?.name} />
+          ) : null}
           <ButtonLink href="/caretaker/zones" variant="ghost" size="sm">
             Edit zones
           </ButtonLink>

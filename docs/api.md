@@ -335,6 +335,33 @@ is lost. Returns the patient with a fresh `temporaryPassword`.
 
 Both kinds in one response. Same payload as `GET /api/zones/patient/:patientId`.
 
+### `POST /api/patients/:id/sos`
+
+Raises an SOS for the patient, from the caretaker's side.
+
+```json
+{ "note": "Neighbour called — not answering the door." }
+```
+
+`note` is optional and capped at 200 characters. There are no coordinate fields
+and none are accepted: the dashboard is not where the patient is, so the alert
+carries the patient's last known position. Raising one does not ask the phone
+for a fresh fix and does not notify the patient.
+
+The patient's own button assumes the patient can press it, which is the
+assumption this condition breaks — the phone may be pocketed, the screen locked,
+or the patient unable to act. The caretaker gets the same critical, timestamped,
+positioned entry on the alert timeline.
+
+The alert is identical to one raised from `POST /api/location/sos` except for
+`metadata.raisedBy`, which is `"caretaker"` rather than `"patient"`. Both go
+through the same service, so the timeline needs no second code path.
+
+Ownership is checked, so a caretaker can only raise one for their own patients.
+**404** otherwise, not 403, so patient ids cannot be enumerated.
+
+**200** — the created alert.
+
 ### `GET /api/patients/:id/sessions`
 
 The 30 most recent tracking runs, newest first.
@@ -443,6 +470,9 @@ than one who gets nothing.
 
 SOS bypasses the alert cooldown: if the patient presses it twice, the caretaker
 sees it twice.
+
+`metadata.raisedBy` is `"patient"` here. The caretaker can raise the same alert
+from the dashboard with `POST /api/patients/:id/sos`.
 
 **200** — the created alert.
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SosIcon } from '@/components/ui/Icons';
 import { Spinner } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/Modal';
 
 const HOLD_MS = 1500;
 
@@ -17,11 +18,19 @@ const HOLD_MS = 1500;
  * Keyboard users get an immediate fire on Enter or Space instead: holding a key
  * is not a gesture assistive technology performs reliably, and the accidental
  * press that the hold protects against is a touch problem, not a keyboard one.
+ *
+ * Beneath it sits a carer path. A carer is often the one holding this phone —
+ * helping the patient sign in, checking the banner, or standing beside someone
+ * who cannot reliably perform a 1.5 second hold at all. Rather than shorten the
+ * hold for everyone, which would undo the protection the hold exists for, the
+ * carer gets a small deliberate control of their own: a plain link, then a
+ * confirmation. Two taps, neither of which a pocket performs.
  */
 export function SosButton({ onTrigger }: { onTrigger: () => Promise<boolean> }) {
   const [progress, setProgress] = useState(0);
   const [isSending, setIsSending] = useState(false);
   const [sentAt, setSentAt] = useState<number | null>(null);
+  const [isConfirming, setIsConfirming] = useState(false);
 
   const frame = useRef<number | null>(null);
   const start = useRef(0);
@@ -116,6 +125,31 @@ export function SosButton({ onTrigger }: { onTrigger: () => Promise<boolean> }) 
               ? 'Your carer has been alerted.'
               : 'Press and hold for help'}
       </p>
+
+      {/* ------------------------------------------------------ carer path */}
+      <button
+        type="button"
+        className="rounded-lg px-3 py-2 text-xs font-semibold text-ink-500
+          underline decoration-ink-700 underline-offset-4
+          hover:text-ink-300 disabled:opacity-50"
+        disabled={isSending}
+        onClick={() => setIsConfirming(true)}
+      >
+        Carer: send without holding
+      </button>
+
+      <ConfirmDialog
+        isOpen={isConfirming}
+        onClose={() => setIsConfirming(false)}
+        onConfirm={() => {
+          setIsConfirming(false);
+          void fire();
+        }}
+        title="Send an SOS now?"
+        message="This alerts the caretaker immediately, with this phone's current position. Use it if you are the carer and the patient cannot press and hold."
+        confirmLabel="Send SOS"
+        isPending={isSending}
+      />
     </div>
   );
 }
